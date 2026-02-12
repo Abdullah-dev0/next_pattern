@@ -2,30 +2,49 @@ import http from "k6/http";
 import { check, sleep } from "k6";
 
 export const options = {
-	// We don't need many users to crash the CPU with this route.
-	// 50 concurrent requests of this heavy calculation = Massive load.
+	// This simulates a "Ramp-up" to 200 users.
+	// Handling 200 concurrent users successfully usually means you can
+	// handle 100k+ daily visitors easily.
 	stages: [
-		{ duration: "30s", target: 10 }, // Warm up with 10 concurrent
-		{ duration: "1m", target: 50 }, // Push to 50 (This should spike CPU to 100%)
-		{ duration: "30s", target: 0 }, // Cooldown
+		{ duration: "1m", target: 50 }, // Phase 1: 50 users (Normal traffic)
+		{ duration: "2m", target: 50 },
+		{ duration: "1m", target: 150 }, // Phase 2: 150 users (Spike/Heavy traffic)
+		{ duration: "2m", target: 150 },
+		{ duration: "1m", target: 300 }, // Phase 3: Stress Test (300 concurrent users)
+		{ duration: "2m", target: 300 },
+		{ duration: "1m", target: 0 }, // Cool down
 	],
 	thresholds: {
-		// We expect this to be slow (over 1s), so we set the fail threshold high
-		http_req_duration: ["p(95)<4000"], // Fail if 95% of requests take longer than 4s
-		http_req_failed: ["rate<0.05"], // Fail if errors > 5%
+		http_req_failed: ["rate<0.05"], // Error rate must be less than 5%
+		http_req_duration: ["p(95)<2000"], // 95% of requests should be under 2s
 	},
 };
 
 export default function () {
-	// 1. Hit the heavy API
-	const res = http.get("https://nextpattern.abdullahtech.me/api/stress");
+	const domain = "https://nextpattern.abdullahtech.me";
 
-	// 2. Check if it survived
-	check(res, {
-		"status is 200": (r) => r.status === 200,
-		"calculation finished": (r) => r.body.includes("Heavy calculation complete"),
+	// --- Step 1: Visit Homepage ---
+	let home = http.get(`${domain}/`);
+	check(home, { "Home loads": (r) => r.status === 200 });
+	sleep(1);
+
+	// --- Step 2: Check Static Content ---
+	let responses = http.batch([
+		["GET", `${domain}/donut`],
+		["GET", `${domain}/banner`],
+	]);
+	check(responses[0], { "Donut loads": (r) => r.status === 200 });
+	check(responses[1], { "Banner loads": (r) => r.status === 200 });
+	sleep(1);
+
+	// --- Step 3: Hit the Heavy API ---
+	// We use a longer timeout here because we know this route is heavy.
+	let stress = http.get(`${domain}/api/stress`, { timeout: "60s" });
+	check(stress, {
+		"Stress API 200": (r) => r.status === 200,
+		"Calculation valid": (r) => r.body && r.body.includes("Heavy calculation complete"),
 	});
 
-	// 3. Small sleep to let the event loop recover slightly
-	sleep(1);
+	// Random sleep to simulate real human behavior
+	sleep(Math.random() * 3 + 1);
 }

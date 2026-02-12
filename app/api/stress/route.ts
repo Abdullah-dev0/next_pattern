@@ -1,22 +1,23 @@
+// app/api/stress/route.ts
 import { NextResponse } from "next/server";
+import { Worker } from "worker_threads";
+import path from "path";
 
 export async function GET() {
-	const start = Date.now();
+	const result = await new Promise((resolve, reject) => {
+		// This finds the file relative to the project root at runtime
+		const workerPath = path.resolve(process.cwd(), "app/api/stress/worker.js");
 
-	let result = 0;
-	// INCREASED LOAD: 50,000,000 iterations
-	// We use Math.random() to prevent the compiler from optimizing the loop away
-	for (let i = 0; i < 50000000; i++) {
-		result += Math.sqrt(i) * Math.random();
-	}
+		const worker = new Worker(workerPath, {
+			workerData: { iterations: 50000000 },
+		});
 
-	const end = Date.now();
-	const duration = end - start;
-
-	return NextResponse.json({
-		message: "Heavy calculation complete",
-		iterations: "50 Million",
-		duration_ms: duration, // How long the CPU was locked
-		result: result.toFixed(2), // Just to prove we did the math
+		worker.on("message", resolve);
+		worker.on("error", reject);
+		worker.on("exit", (code) => {
+			if (code !== 0) reject(new Error(`Worker stopped with exit code ${code}`));
+		});
 	});
+
+	return NextResponse.json({ message: "Done", result });
 }
