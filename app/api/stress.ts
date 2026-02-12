@@ -9,5 +9,6 @@ export async function GET() {
 	for (let i = 0; i < 1000000; i++) {
 		result += Math.sqrt(i);
 	}
+	console.log("Finished heavy math, result:", result);
 	return NextResponse.json({ message: "I am sweating now!", result });
 }
