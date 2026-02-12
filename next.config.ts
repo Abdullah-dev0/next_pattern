@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-	cacheComponents: true,
+	serverExternalPackages: ["worker_threads"],
 };
 
 export default nextConfig;

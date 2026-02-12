@@ -3,6 +3,9 @@ import { NextResponse } from "next/server";
 import { Worker } from "worker_threads";
 import path from "path";
 
+// ⚠️ FORCE NODE.JS RUNTIME (Workers don't work in Edge)
+export const runtime = 'nodejs';
+
 export async function GET() {
 	const result = await new Promise((resolve, reject) => {
 		// This finds the file relative to the project root at runtime
